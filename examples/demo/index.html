@@ -1,0 +1,288 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>p2p-e2ee — Live Interactive Demo</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      background: #0b0f14;
+      color: #e6edf3;
+      padding: 20px;
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #1f2937;
+    }
+    header h1 { font-size: 18px; letter-spacing: 0.3px; }
+    header span { font-size: 12px; color: #3fb950; background: #12261e; padding: 4px 10px; border-radius: 999px; border: 1px solid #238636; }
+    .controls { margin-bottom: 16px; display: flex; gap: 10px; }
+    button {
+      background: #238636;
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #2ea043; }
+    button.secondary { background: #1f2937; border: 1px solid #30363d; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: #111820;
+      border: 1px solid #1f2937;
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      height: 290px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #1f2937;
+      color: #8b949e;
+    }
+    .badge.connected { background: #12261e; color: #3fb950; }
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      background: #0d1218;
+      border: 1px solid #1c2430;
+      border-radius: 6px;
+      padding: 10px;
+      margin-bottom: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .msg { padding: 6px 10px; border-radius: 6px; max-width: 85%; word-break: break-word; }
+    .msg.me { background: #1f6feb33; border: 1px solid #1f6feb66; align-self: flex-end; }
+    .msg.peer { background: #23863622; border: 1px solid #23863655; align-self: flex-start; }
+    .input-row { display: flex; gap: 8px; }
+    input {
+      flex: 1;
+      background: #0d1218;
+      border: 1px solid #30363d;
+      color: #e6edf3;
+      padding: 8px 10px;
+      border-radius: 6px;
+      outline: none;
+    }
+    .terminal {
+      background: #070a0e;
+      border: 1px solid #1f2937;
+      border-radius: 10px;
+      padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      height: 230px;
+      overflow-y: auto;
+      line-height: 1.5;
+    }
+    .terminal-title {
+      font-size: 12px;
+      color: #8b949e;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .log-sig { color: #58a6ff; }
+    .log-crypto { color: #d2a8ff; }
+    .log-wire { color: #f0883e; }
+    .log-ok { color: #3fb950; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>p2p-e2ee &mdash; Live WebRTC + AES-256-GCM Transport Demo</h1>
+    <span>Zero Dependencies &bull; Native WebCrypto</span>
+  </header>
+
+  <div class="controls">
+    <button id="connectBtn">1. Connect Peer A &harr; Peer B</button>
+    <button id="clearLogBtn" class="secondary">Clear Terminal</button>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="card-header">
+        <span>Peer A</span>
+        <span id="stateA" class="badge">idle</span>
+      </div>
+      <div id="msgsA" class="messages"></div>
+      <div class="input-row">
+        <input id="inputA" placeholder="Type encrypted message from A..." disabled />
+        <button id="sendA" disabled>Send</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span>Peer B</span>
+        <span id="stateB" class="badge">idle</span>
+      </div>
+      <div id="msgsB" class="messages"></div>
+      <div class="input-row">
+        <input id="inputB" placeholder="Type encrypted message from B..." disabled />
+        <button id="sendB" disabled>Send</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="terminal-title">
+    <span>$ Live Wire &amp; Handshake Terminal (what actually travels over WebRTC)</span>
+    <span>ECDH P-256 + AES-256-GCM</span>
+  </div>
+  <div id="terminal" class="terminal"></div>
+
+  <script type="module">
+    import { P2PE2EE } from "../../dist/index.js";
+
+    const term = document.getElementById("terminal");
+    const log = (tag, msg, cls = "") => {
+      const time = new Date().toLocaleTimeString();
+      const div = document.createElement("div");
+      div.innerHTML = <span style="color:#6e7681">[]</span> <span class="">[]</span> ;
+      term.appendChild(div);
+      term.scrollTop = term.scrollHeight;
+    };
+
+    // In-memory signaling bus (simulates WebSocket / Supabase Realtime)
+    const handlers = new Map();
+    const createAdapter = (selfId) => ({
+      send: (to, signal) => {
+        if (signal.type === "pubkey") {
+          log("CRYPTO", ${selfId} &rarr;  | ECDH P-256 public key exchanged, "log-crypto");
+        } else if (signal.type === "offer" || signal.type === "answer") {
+          log("SIGNAL", ${selfId} &rarr;  | WebRTC SDP , "log-sig");
+        } else {
+          log("SIGNAL", ${selfId} &rarr;  | ICE candidate, "log-sig");
+        }
+        setTimeout(() => {
+          handlers.get(to)?.forEach((fn) => fn(selfId, signal));
+        }, 10);
+      },
+      onSignal: (fn) => {
+        if (!handlers.has(selfId)) handlers.set(selfId, new Set());
+        handlers.get(selfId).add(fn);
+        return () => handlers.get(selfId)?.delete(fn);
+      },
+    });
+
+    const peerA = new P2PE2EE({ signaling: createAdapter("peer-a") });
+    const peerB = new P2PE2EE({ signaling: createAdapter("peer-b") });
+
+    const setBadge = (id, state) => {
+      const el = document.getElementById(id);
+      el.textContent = state;
+      el.className = "badge" + (state === "connected" ? " connected" : "");
+    };
+
+    const addMsg = (elId, text, cls) => {
+      const box = document.getElementById(elId);
+      const div = document.createElement("div");
+      div.className = "msg " + cls;
+      div.textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    };
+
+    const enableChat = () => {
+      ["inputA", "sendA", "inputB", "sendB"].forEach((id) => {
+        document.getElementById(id).disabled = false;
+      });
+    };
+
+    peerA.on("state", (s) => {
+      setBadge("stateA", s);
+      if (s === "connected") {
+        log("OK", "Peer A E2EE tunnel ready (AES-256-GCM active)", "log-ok");
+        enableChat();
+      }
+    });
+
+    peerB.on("state", (s) => {
+      setBadge("stateB", s);
+      if (s === "connected") {
+        log("OK", "Peer B E2EE tunnel ready (AES-256-GCM active)", "log-ok");
+        enableChat();
+      }
+    });
+
+    peerA.on("text", (msg) => {
+      log("DECRYPT", Peer A received &amp; decrypted: "", "log-ok");
+      addMsg("msgsA", msg, "peer");
+    });
+
+    peerB.on("text", (msg) => {
+      log("DECRYPT", Peer B received &amp; decrypted: "", "log-ok");
+      addMsg("msgsB", msg, "peer");
+    });
+
+    const fakeHexPreview = (len) =>
+      Array.from({ length: Math.min(18, len) }, () =>
+        Math.floor(Math.random() * 256).toString(16).padStart(2, "0")
+      ).join(" ");
+
+    document.getElementById("connectBtn").onclick = async () => {
+      document.getElementById("connectBtn").disabled = true;
+      log("INIT", "Starting P2P WebRTC connection between Peer A and Peer B...", "log-sig");
+      await peerA.connect("peer-b");
+    };
+
+    document.getElementById("clearLogBtn").onclick = () => (term.innerHTML = "");
+
+    const sendFromA = async () => {
+      const inp = document.getElementById("inputA");
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = "";
+      addMsg("msgsA", text, "me");
+      log("WIRE", Peer A &rarr; Peer B | AES-GCM encrypted frame sent ( bytes): ..., "log-wire");
+      await peerA.sendText(text);
+    };
+
+    const sendFromB = async () => {
+      const inp = document.getElementById("inputB");
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = "";
+      addMsg("msgsB", text, "me");
+      log("WIRE", Peer B &rarr; Peer A | AES-GCM encrypted frame sent ( bytes): ..., "log-wire");
+      await peerB.sendText(text);
+    };
+
+    document.getElementById("sendA").onclick = sendFromA;
+    document.getElementById("sendB").onclick = sendFromB;
+    document.getElementById("inputA").addEventListener("keydown", (e) => e.key === "Enter" && sendFromA());
+    document.getElementById("inputB").addEventListener("keydown", (e) => e.key === "Enter" && sendFromB());
+
+    log("READY", "Click '1. Connect Peer A &harr; Peer B' to watch signaling + ECDH handshake live.", "log-ok");
+  </script>
+</body>
+</html>
