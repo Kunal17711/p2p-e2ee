@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "p2p-e2ee",
   "version": "0.1.0",
   "description": "Zero-dependency WebRTC P2P encrypted DataChannel transport SDK with pluggable signaling and AES-256-GCM E2EE.",
