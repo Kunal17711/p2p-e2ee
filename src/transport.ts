@@ -41,7 +41,7 @@ export class P2PE2EE {
   }
 
   on<K extends keyof TransportEvents>(event: K, fn: TransportEvents[K]): () => void {
-    if (!this.listeners[event]) this.listeners[event] = new Set();
+    if (!this.listeners[event]) this.listeners[event] = new Set() as never;
     this.listeners[event]!.add(fn);
     return () => this.listeners[event]?.delete(fn);
   }
@@ -224,3 +224,4 @@ export class P2PE2EE {
     });
   }
 }
+
