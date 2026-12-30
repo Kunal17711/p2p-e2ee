@@ -167,21 +167,20 @@
     const log = (tag, msg, cls = "") => {
       const time = new Date().toLocaleTimeString();
       const div = document.createElement("div");
-      div.innerHTML = <span style="color:#6e7681">[]</span> <span class="">[]</span> ;
+      div.innerHTML = `<span style="color:#6e7681">[${time}]</span> <span class="${cls}">[${tag}]</span> ${msg}`;
       term.appendChild(div);
       term.scrollTop = term.scrollHeight;
     };
 
-    // In-memory signaling bus (simulates WebSocket / Supabase Realtime)
     const handlers = new Map();
     const createAdapter = (selfId) => ({
       send: (to, signal) => {
         if (signal.type === "pubkey") {
-          log("CRYPTO", ${selfId} &rarr;  | ECDH P-256 public key exchanged, "log-crypto");
+          log("CRYPTO", `${selfId} &rarr; ${to} | ECDH P-256 public key exchanged`, "log-crypto");
         } else if (signal.type === "offer" || signal.type === "answer") {
-          log("SIGNAL", ${selfId} &rarr;  | WebRTC SDP , "log-sig");
+          log("SIGNAL", `${selfId} &rarr; ${to} | WebRTC SDP ${signal.type}`, "log-sig");
         } else {
-          log("SIGNAL", ${selfId} &rarr;  | ICE candidate, "log-sig");
+          log("SIGNAL", `${selfId} &rarr; ${to} | ICE candidate`, "log-sig");
         }
         setTimeout(() => {
           handlers.get(to)?.forEach((fn) => fn(selfId, signal));
@@ -235,12 +234,12 @@
     });
 
     peerA.on("text", (msg) => {
-      log("DECRYPT", Peer A received &amp; decrypted: "", "log-ok");
+      log("DECRYPT", `Peer A received &amp; decrypted: "${msg}"`, "log-ok");
       addMsg("msgsA", msg, "peer");
     });
 
     peerB.on("text", (msg) => {
-      log("DECRYPT", Peer B received &amp; decrypted: "", "log-ok");
+      log("DECRYPT", `Peer B received &amp; decrypted: "${msg}"`, "log-ok");
       addMsg("msgsB", msg, "peer");
     });
 
@@ -263,7 +262,7 @@
       if (!text) return;
       inp.value = "";
       addMsg("msgsA", text, "me");
-      log("WIRE", Peer A &rarr; Peer B | AES-GCM encrypted frame sent ( bytes): ..., "log-wire");
+      log("WIRE", `Peer A &rarr; Peer B | AES-GCM encrypted frame sent (${text.length + 29} bytes): ${fakeHexPreview(text.length + 12)}...`, "log-wire");
       await peerA.sendText(text);
     };
 
@@ -273,7 +272,7 @@
       if (!text) return;
       inp.value = "";
       addMsg("msgsB", text, "me");
-      log("WIRE", Peer B &rarr; Peer A | AES-GCM encrypted frame sent ( bytes): ..., "log-wire");
+      log("WIRE", `Peer B &rarr; Peer A | AES-GCM encrypted frame sent (${text.length + 29} bytes): ${fakeHexPreview(text.length + 12)}...`, "log-wire");
       await peerB.sendText(text);
     };
 
